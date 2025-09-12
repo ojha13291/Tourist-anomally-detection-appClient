@@ -32,25 +32,43 @@ export type AnomalyDetected = {
 
 let socket: Socket | null = null;
 
-export function getSocket(): Socket {
+export function getSocket(token?: string): Socket {
+  // If a socket exists and a new token is provided, it means we need to reconnect with new credentials.
+  if (socket && token) {
+    socket.auth = { token };
+    socket.connect();
+    return socket;
+  }
+
   if (socket) return socket;
+
   const url = import.meta.env.VITE_SOCKET_URL;
   if (!url) {
     log.error('VITE_SOCKET_URL missing; cannot initialize Socket.IO', { env: import.meta.env });
     throw new Error('Missing VITE_SOCKET_URL');
   }
+
+  // Pass the token in the 'auth' object during initial connection
   socket = io(url, {
     transports: ['websocket'],
-    autoConnect: true,
+    autoConnect: false, // We will connect manually after setting the token
     reconnection: true,
     reconnectionAttempts: Infinity,
-    reconnectionDelay: 1000
+    reconnectionDelay: 1000,
+    auth: {
+      token,
+    },
   });
 
   socket.on('connect', () => log.info('Socket connected', { id: socket?.id }));
   socket.on('disconnect', (reason) => log.warn('Socket disconnected', { reason }));
   socket.on('connect_error', (err) => log.error('Socket connect_error', { message: err.message, cause: err.cause }));
   socket.on('error', (err) => log.error('Socket error', { err }));
+
+  // Manually connect if a token was provided
+  if (token) {
+    socket.connect();
+  }
 
   return socket;
 }
